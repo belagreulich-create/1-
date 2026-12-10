@@ -185,6 +185,13 @@ input::placeholder{color:var(--dim)}
 .ib.del{color:var(--bad)}
 .ib.armed{background:var(--bad);color:#fff;font-size:13px;font-weight:700;padding:0 12px}
 .ib.add{color:var(--gold)}
+.todo{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 2px 4px 14px;background:var(--s1);border-radius:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.todo .ck{width:22px;height:22px;flex:none;border-radius:7px;border:1.5px solid #3a3a40;display:grid;place-items:center;color:#1b1708;font-size:14px;font-weight:700;transition:background .15s,border-color .15s}
+.todo .tt{flex:1;min-width:0;overflow-wrap:anywhere;transition:color .15s}
+.todo.done .ck{background:var(--gold);border-color:var(--gold)}
+.todo.done .tt{color:var(--dim);text-decoration:line-through}
+.todo .ib{background:none;color:var(--dim);font-size:18px}
+#todos{margin-top:28px}
 .link{font-size:14px;font-weight:500;color:var(--gold);min-height:40px;text-align:left}
 .link.mute{color:var(--mute)}
 .btn{min-height:48px;padding:0 18px;border-radius:14px;background:var(--s1);font-weight:500}
@@ -401,12 +408,26 @@ function tableHTML(){
   return h+'</tbody></table></div></div>';
 }
 function swiped(){try{return localStorage.getItem(SWK)==="1";}catch(e){return false;}}
+/* ---------- To-dos (separat: zählen nicht in Statistik, Index oder Ziele) ---------- */
+var TDK="onepct.todos",TD=[];
+function loadTodos(){try{var a=JSON.parse(localStorage.getItem(TDK)||"[]");TD=Array.isArray(a)?a.filter(function(x){return x&&typeof x.t==="string"&&x.t.trim();}).slice(0,100):[];}catch(e){TD=[];}cleanTodos();}
+function cleanTodos(){var t=T();TD=TD.filter(function(x){return !x.done||x.day>=t;});saveTodos();}
+function saveTodos(){try{localStorage.setItem(TDK,JSON.stringify(TD));}catch(e){}}
+function todoHTML(){
+  var open=TD.filter(function(x){return !x.done;}).length;
+  var h='<p class="lbl">To-dos heute'+(TD.length?' · '+(open?open+' offen':'alles erledigt'):'')+'</p><div class="list">';
+  TD.forEach(function(x){h+='<div class="todo'+(x.done?' done':'')+'" role="checkbox" aria-checked="'+(x.done?'true':'false')+'" tabindex="0" data-a="tdtog" data-id="'+esc(x.id)+'"><span class="ck">'+(x.done?'✓':'')+'</span><span class="tt">'+esc(x.t)+'</span><button class="ib" data-a="tddel" data-id="'+esc(x.id)+'" aria-label="To-do löschen">×</button></div>';});
+  return h+'<div class="row"><input type="text" id="tdnew" placeholder="Was steht heute noch an?" maxlength="80" aria-label="Neues To-do"><button class="ib add" data-a="tdadd" aria-label="To-do hinzufügen">+</button></div></div>';
+}
+function loadTodosFrom(){saveTodos();loadTodos();}
+function drawTodos(){var el=$("todos");if(el)el.innerHTML=todoHTML();}
 function vTable(){
   var d=new Date(),h='<div class="head"><h1>Heute</h1><span>'+WDL[d.getDay()]+', '+d.getDate()+'. '+MONTHS[d.getMonth()]+'</span></div>';
-  if(!rows().length)return h+'<div class="empty"><p>Noch keine Tagesaufgaben.</p><button class="btn pri" data-a="tab" data-v="edit">Aufgaben hinzufügen</button></div>';
+  if(!rows().length)return h+'<div class="empty"><p>Noch keine Tagesaufgaben.</p><button class="btn pri" data-a="tab" data-v="edit">Aufgaben hinzufügen</button></div><div class="sec" id="todos">'+todoHTML()+'</div>';
   var weeks=stripDays().length/7;
   return h+'<div id="sum">'+sumHTML()+'</div><p class="warn" id="warn"'+(warnText()?"":" hidden")+'>'+warnText()+'</p>'
-    +'<div class="sec" style="gap:8px">'+tableHTML()+(weeks>1&&!swiped()?'<p class="hint" id="hint">Wische nach rechts für frühere Wochen</p>':"")+'</div>';
+    +'<div class="sec" style="gap:8px">'+tableHTML()+(weeks>1&&!swiped()?'<p class="hint" id="hint">Wische nach rechts für frühere Wochen</p>':"")+'</div>'
+    +'<div class="sec" id="todos">'+todoHTML()+'</div>';
 }
 function rangeLabel(a,b){var A=parse(a),B=parse(b);return A.getMonth()===B.getMonth()?A.getDate()+".–"+B.getDate()+". "+MONTHS[B.getMonth()].slice(0,3):A.getDate()+". "+MONTHS[A.getMonth()].slice(0,3)+" – "+B.getDate()+". "+MONTHS[B.getMonth()].slice(0,3);}
 function weekIdx(tw){var days=stripDays(),wn=days.length/7;return{w:Math.max(0,Math.min(wn-1,Math.round(tw.scrollLeft/(7*CW)))),wn:wn,days:days};}
@@ -635,13 +656,16 @@ document.addEventListener("click",function(ev){
   case"gdel":var g2=goals(goalMonth);i=find(g2,id);if(i>-1){g2.splice(i,1);touch("cfg");render(true);}return;
   case"gadd":var gn=$("gnew"),gp=$("gnewp"),name=gn.value.trim();if(!name){gn.focus();return;}goals(goalMonth).push({id:uid(),name:name.slice(0,80),pts:Math.max(1,Math.min(999,parseInt(gp.value,10)||10)),done:false});touch("cfg");render(true);$("gnew").focus();return;
   /* Anpassen */
+  case"tdadd":var tn=$("tdnew"),tv=tn.value.trim();if(!tv){tn.focus();return;}TD.push({id:uid(),t:tv.slice(0,80),done:false,day:t});saveTodos();drawTodos();$("tdnew").focus();return;
+  case"tdtog":TD.forEach(function(x){if(x.id===id){x.done=!x.done;x.day=t;}});saveTodos();drawTodos();return;
+  case"tddel":TD=TD.filter(function(x){return x.id!==id;});saveTodos();drawTodos();return;
   case"hadd":var hn=$("hnew"),hv=hn.value.trim();if(!hv){hn.focus();return;}S.habits.push({id:uid(),name:hv.slice(0,60),from:t});touch("cfg");render(true);$("hnew").focus();return;
   case"harm":delArm=id;render(true);return;
   case"hdel":i=find(S.habits,id);if(i>-1){if(S.habits[i].from>=t)S.habits.splice(i,1);else S.habits[i].to=t;touch("cfg");}delArm="";render(true);toast("Aufgabe entfernt");return;
   case"hup":var lst=rows(),p=find(lst,id);if(p>0){var A=find(S.habits,lst[p-1].id),B=find(S.habits,id),tmp=S.habits[A];S.habits[A]=S.habits[B];S.habits[B]=tmp;touch("cfg");render(true);}return;
   case"export":doExport();return;
   case"import":$("file").value="";$("file").click();return;
-  case"impok":var nd=importData.data;importData=null;S=nd;pending={cfg:1};Object.keys(S.days).forEach(function(k2){pending[k2.slice(0,7)]=1;});saveLocal();flush();render(true);toast("Backup geladen");return;
+  case"impok":if(importData.todos){TD=importData.todos;loadTodosFrom();}var nd=importData.data;importData=null;S=nd;pending={cfg:1};Object.keys(S.days).forEach(function(k2){pending[k2.slice(0,7)]=1;});saveLocal();flush();render(true);toast("Backup geladen");return;
   case"impno":importData=null;render(true);return;
   }
 });
@@ -656,17 +680,18 @@ document.addEventListener("change",function(ev){
   if(el.id==="th"){S.th=Math.min(100,Math.max(1,parseInt(el.value,10)||70));touch("cfg");render(true);return;}
   if(el.id==="file"&&el.files&&el.files[0]){
     var f=el.files[0],rd=new FileReader();
-    rd.onload=function(){try{var o=JSON.parse(rd.result),data=normalize(o.data||o);if(!data.start||!data.habits.length)throw 0;importData={data:data,when:o.exported?short(o.exported.slice(0,10))+" "+o.exported.slice(0,4):"unbekannten Datum"};render(true);}catch(e){toast("Diese Datei ist kein gültiges Backup");}};
+    rd.onload=function(){try{var o=JSON.parse(rd.result),data=normalize(o.data||o);if(!data.start||!data.habits.length)throw 0;importData={todos:Array.isArray(o.todos)?o.todos:null,data:data,when:o.exported?short(o.exported.slice(0,10))+" "+o.exported.slice(0,4):"unbekannten Datum"};render(true);}catch(e){toast("Diese Datei ist kein gültiges Backup");}};
     rd.readAsText(f);
   }
 });
 document.addEventListener("keydown",function(ev){
+  if((ev.key==="Enter"||ev.key===" ")&&ev.target.dataset&&ev.target.dataset.a==="tdtog"){ev.preventDefault();ev.target.click();return;}
   if(ev.key==="Escape"&&sheetOpen()){if(ci){S.skip=T();touch("cfg");}closeSheet();return;}
-  if(ev.key!=="Enter")return;var id=ev.target.id,map={own:"ownadd",hnew:"hadd",gnew:"gadd",gnewp:"gadd"};
+  if(ev.key!=="Enter")return;var id=ev.target.id,map={own:"ownadd",hnew:"hadd",tdnew:"tdadd",gnew:"gadd",gnewp:"gadd"};
   if(map[id]){var b=document.querySelector('[data-a="'+map[id]+'"]');if(b)b.click();}
 });
 function doExport(){
-  var file={app:"1% Tracker",exported:new Date().toISOString(),data:S},name="1-prozent-backup-"+T()+".json";
+  var file={app:"1% Tracker",exported:new Date().toISOString(),data:S,todos:TD},name="1-prozent-backup-"+T()+".json";
   if(!(window.claude&&window.claude.use)){
     var txt=JSON.stringify(file,null,1),done=function(){try{localStorage.setItem(BKK,T());}catch(e){}toast("Backup gespeichert");if(view==="edit")render(true);else setSync(sync);};
     try{var f=new File([txt],name,{type:"application/json"});
@@ -684,7 +709,7 @@ function doExport(){
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState==="hidden"){flush();return;}
   if(!ready)return;
-  if(T()!==shownDay){shownDay=T();goalMonth=trendMonth=CM();if(["table","trend","goals","edit"].indexOf(view)>-1){closeSheet();render(false);}runPrompts();}
+  if(T()!==shownDay){shownDay=T();cleanTodos();goalMonth=trendMonth=CM();if(["table","trend","goals","edit"].indexOf(view)>-1){closeSheet();render(false);}runPrompts();}
   if(DB&&!blocked&&!Object.keys(pending).length&&!writing)pull().then(function(s){if(applyRemote(s)&&!sheetOpen()&&view!=="edit"&&view!=="setup")render(true);},function(){});
 });
 window.addEventListener("pagehide",flush);
@@ -709,6 +734,7 @@ function startSync(hadLocal){
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 (function boot(){
+  loadTodos();
   var had=loadLocal();
   if(had){showApp();setTimeout(runPrompts,2500);}else{view="loading";render(false);}
   startSync(had);
